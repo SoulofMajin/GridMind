@@ -1,4 +1,4 @@
-import argparse, copy, json, random, struct, base64
+import argparse, copy, json, random
 from collections import deque
 from pathlib import Path
 import torch
@@ -15,7 +15,7 @@ class DQN:
         self.steps = 0
         n = game.n**2
         self.net = nn.Sequential(
-            nn.Linear(4 * n + 1, 64),
+            nn.Linear(4 * n, 64),
             nn.ReLU(),
             nn.Linear(64, 64),
             nn.ReLU(),
@@ -23,86 +23,88 @@ class DQN:
         )
         self.target = copy.deepcopy(self.net)
         self.opt = torch.optim.Adam(self.net.parameters(), lr=0.002)
-        self.ids = game.states()
-        self.x = torch.tensor([game.features(s) for s in self.ids])
-        self.mask = torch.ones((len(self.ids), n), dtype=torch.bool)
-        for state, i in self.ids.items():
-            self.mask[i, game.legal(state)] = False
+        self.cache = {}
+
+    def encode(self, s):
+        if s not in self.cache:
+            moves = self.game.legal(s)
+            self.cache[s] = (
+                torch.tensor(self.game.features(s)),
+                torch.tensor([a not in moves for a in self.game.cells]),
+            )
+        return self.cache[s]
 
     @torch.no_grad()
     def pick(self, s):
-        i = self.ids[s]
-        return self.net(self.x[i]).masked_fill(self.mask[i], -torch.inf).argmax().item()
-
-    @torch.no_grad()
-    def export(self):
-        actions = []
-        for i in range(0, len(self.x), 4096):
-            scores = self.net(self.x[i : i + 4096]).masked_fill(
-                self.mask[i : i + 4096], -torch.inf
-            )
-            actions.extend(scores.argmax(1).tolist())
-        return dict(zip(self.ids, actions))
+        x, mask = self.encode(s)
+        return self.net(x).masked_fill(mask, -torch.inf).argmax().item()
 
     def update(self, s, v, child, sign, reward):
-        self.memory.append((self.ids[s], v, self.ids[child or s], sign, reward))
+        self.memory.append(
+            (self.encode(s)[0], v, self.encode(child or s), sign, reward)
+        )
         self.steps += 1
-        if self.steps % 2 or len(self.memory) < 64:
+        if self.steps % 4 or len(self.memory) < 64:
             return
         states, actions, children, signs, rewards = zip(
             *self.rng.sample(list(self.memory), 64)
         )
         with torch.no_grad():
-            future = self.target(self.x[list(children)])
-            mask = self.mask[list(children)]
+            future = self.target(torch.stack([x for x, _ in children]))
+            mask = torch.stack([m for _, m in children])
             # Terminal samples have sign zero and a valid dummy successor.
-            y = torch.tensor(rewards) + torch.tensor(signs) * future.masked_fill(
+            y = torch.tensor(rewards) + 0.98 * torch.tensor(signs) * future.masked_fill(
                 mask, -torch.inf
             ).amax(1)
-        pred = self.net(self.x[list(states)])[range(64), list(actions)]
+        pred = self.net(torch.stack(states))[range(64), list(actions)]
         loss = nn.functional.smooth_l1_loss(pred, y)
         self.opt.zero_grad()
         loss.backward()
         self.opt.step()
-        if self.steps % 200 == 0:
+        if self.steps % 400 == 0:
             self.target.load_state_dict(self.net.state_dict())
 
 
 def run(n, episodes, seed, row):
     game = Duel(n, row)
-    states = game.states()
-    choices = [s for s in states if len(game.legal(s)) > 1]
-    result = {
-        "n": n,
-        "states": len(states),
-        "choices": len(choices),
-        "score": max(game.values(game.start).values()),
-    }
-    policies = []
-    for name, agent in [("Q", None), ("DQN", DQN(game, seed))]:
-        policy, visited = learn(game, episodes, seed, agent)
-        correct = sum(
-            game.values(s)[policy[s]] == max(game.values(s).values()) for s in choices
+    rng = random.Random(seed + 1)
+    sample = {}
+    for _ in range(100):
+        state = game.start
+        stale = 0
+        while state:
+            legal = game.legal(state)
+            if len(legal) > 1:
+                sample[state] = True
+            v = game.approach(state) if stale >= 2 * n else None
+            if v is None:
+                v = rng.choice(legal)
+            stale = stale + 1 if state[2] >> v & 1 else 0
+            state = game.step(state, v)[0]
+    reference = {s: game.values(s) for s in sample}
+    q, seen = learn(game, episodes, seed)
+    agent = DQN(game, seed)
+    dqn, visited = learn(game, episodes, seed, agent)
+
+    def agreement(pick):
+        return sum(
+            values[pick(s)] == max(values.values()) for s, values in reference.items()
         )
-        result[name] = dict(correct=correct, visited=visited, first=policy[game.start])
-        policies.append(policy)
+
+    result = dict(
+        n=n,
+        choices=len(sample),
+        Q=agreement(q),
+        DQN=agreement(dqn),
+        q_states=len(seen),
+        dqn_states=visited,
+    )
     print(result, flush=True)
-    # Packed browser graph: three cell indices followed by four directional edges.
-    nodes = bytearray()
-    for s in states:
-        values = game.values(s)
-        packed = policies[0][s] | policies[1][s] << 4 | max(values, key=values.get) << 8
-        edges = [0] * 4
-        for v in values:
-            child, sign, _ = game.step(s, v)
-            direction = (-n, 1, n, -1).index(v - s[0])
-            edges[direction] = 1 if child is None else sign * (states[child] + 2)
-        nodes.extend(struct.pack("<H4i", packed, *edges))
     return dict(
         result=result,
-        graph=base64.b64encode(nodes).decode(),
         start=game.start[:2],
-        limit=game.start[-1],
+        table={",".join(map(str, s)): q(s) for s in sorted(seen)},
+        weights=[p.detach().tolist() for p in agent.net.parameters()],
     )
 
 

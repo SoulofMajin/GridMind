@@ -5,9 +5,9 @@
 #board button.blue:enabled{background:#2469bd;color:white;border:3px dashed white}#board button.blue:enabled:hover{background:#19487c}</style>
 <header><b>GridMind / Simon Thomas</b><small>APPRENTISSAGE PAR RENFORCEMENT</small></header>
 <h1>Peux-tu battre l’agent ?</h1>
-<p>Une reconstruction de mon projet de prépa. Compare les décisions apprises à celles d’un joueur optimal.</p>
+<p>Une reconstruction de mon projet de prépa. Compare les décisions apprises à celles d’un minimax à cinq coups.</p>
 <nav><button data-game="0">Duel 3 × 3</button><button data-game="1">Duel 4 × 4</button><button data-game="2">Trouve le gâteau</button></nav>
-<main><section><div class="row"><label id="opponent">Adversaire <select><option>Q-learning</option><option selected>DQN</option><option>Minimax</option></select></label><button id="restart">Rejouer</button></div>
+<main><section><div class="row"><label id="opponent">Adversaire <select><option>Q-learning</option><option selected>DQN</option><option>Minimax (5 coups)</option></select></label><button id="restart">Rejouer</button></div>
 <div id="board"></div><strong id="status" aria-live="polite"></strong></section><article id="results"></article></main>
 <footer><small>Expérience locale · Python / PyTorch · Aucune donnée envoyée</small></footer>
-<script src="policies.js?v=2"></script><script src="play.js?v=2"></script></html>
+<script src="policies.js?v=3"></script><script src="play.js?v=3"></script></html>

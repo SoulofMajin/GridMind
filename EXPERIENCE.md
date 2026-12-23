@@ -1,22 +1,26 @@
 # Du gâteau au duel de territoire
 
-Le premier agent apprend à rejoindre le gâteau sur une grille 5 × 5. Chaque déplacement coûte un point et le dernier rapporte dix points. Le trajet obtenu compte huit pas, soit le minimum pour parcourir quatre lignes et quatre colonnes.
+Sur la grille de 5 × 5, un agent apprend à contourner les obstacles pour atteindre le gâteau. Après 600 épisodes, le chemin obtenu en huit déplacements atteint la borne minimale entre les deux coins.
 
 ## Règles du duel
 
-Chaque joueur démarre avec un point, celui de sa case de départ. À chaque tour, il se déplace horizontalement ou verticalement d’une case. Une case libre (+) devient la sienne et rapporte un point. Une case de sa couleur (↩) reste accessible et ne rapporte aucun point. Les cases adverses sont interdites.
+Les joueurs démarrent face à face, chacun sur une case de sa couleur. Un déplacement horizontal ou vertical vers une case libre rapporte un point. Repasser sur sa couleur est autorisé et conserve le score. La couleur adverse est interdite. Un joueur sans déplacement possible passe son tour.
 
-Pour éviter les allers-retours infinis, cette reconstruction fixe une limite commune de 9 coups en 3 × 3 et 16 en 4 × 4. Chaque déplacement consomme un coup. Si la grille est pleine ou si les deux joueurs sont bloqués, la partie se termine immédiatement. Le plus grand territoire gagne.
+Seule la dernière case libre met fin au duel. Le plus grand territoire gagne. À score égal, la partie est nulle. Les joueurs peuvent prolonger la partie indéfiniment en faisant des allers-retours.
 
-## Comparaison avec minimax
+## Expérience reproductible
 
-Le nombre de coups restants fait partie de l’état. Avec le même plateau, jouer un détour au dernier coup et le jouer en début de partie peuvent avoir des conséquences très différentes.
+Pour chaque taille, chaque agent joue 2 000 parties contre lui-même avec la graine 7. La table Q mémorise les valeurs par position et action. Le réseau PyTorch reçoit quatre plans binaires représentant les deux pions et les deux territoires. Deux couches de 64 neurones avec activation ReLU précèdent une sortie par case. Les actions interdites sont exclues.
 
-| Grille | États jouables | États à plusieurs choix | Table Q | DQN |
-|---|---:|---:|---:|---:|
-| 3 × 3 | 930 | 780 | 574 / 780 | 777 / 780 |
-| 4 × 4 | 296 717 | 279 674 | 149 385 / 279 674 | 249 491 / 279 674 |
+La récompense finale est la différence de territoire du point de vue du joueur actif. Pour les autres coups, la cible utilise la meilleure valeur suivante, actualisée par 0,98 et inversée si le joueur change. Après 2 × la largeur du plateau en déplacements consécutifs sans conquête, les agents cherchent en largeur un chemin court vers une case libre accessible. Cette aide concerne aussi les simulations aléatoires et laisse au joueur humain le choix de ses déplacements.
 
-Chaque agent a joué 2 000 parties contre lui-même par taille, avec la graine 7. Le tableau compte les décisions optimales, tous les coups ex æquo étant acceptés. En jeu parfait, le premier joueur gagne de deux points en 3 × 3 et obtient une égalité en 4 × 4.
+## Comparaison
 
-En 4 × 4, la table Q a visité 7 112 états et le DQN 10 742. L’évaluation inclut toutes les positions à choix, même celles jamais rencontrées. Sur une position inconnue, la table initialisée à zéro choisit le premier coup légal. Ces proportions ne mesurent ni le taux de victoire ni la convergence sur plusieurs entraînements.
+Minimax anticipe cinq déplacements et évalue la différence de territoire. Sur 100 parties aléatoires par taille (graine 8), on conserve les positions distinctes avec plusieurs coups possibles. On compte les décisions de chaque modèle sans aide qui figurent parmi les meilleurs coups de cette recherche. Pour une position absente de la table Q, le premier coup légal est retenu dans l’ordre nord, est, sud, ouest.
+
+| Grille | Positions évaluées | Accords Q | Accords DQN |
+|---|---:|---:|---:|
+| 3 × 3 | 721 | 557 | 707 |
+| 4 × 4 | 3 581 | 2 088 | 3 193 |
+
+Le DQN rejoint plus souvent la référence sur cet échantillon. Une seule graine et une recherche limitée ne permettent de conclure ni à une stratégie optimale ni à la convergence. Ces résultats mesurent l’accord entre décisions, indépendamment du taux de victoire.

@@ -1,20 +1,58 @@
 const data=window.gridmind, board=document.querySelector('#board'), msg=document.querySelector('#status'),
  results=document.querySelector('#results'), bot=document.querySelector('select');
-let mode=1,game,node,turn,colors,heads,timer,step,graph,remaining;
+let mode=1,game,turn,colors,heads,timer,step,stale,n;
 
-// Each 18-byte record stores the three policies and four signed edges.
-function action(){
- return (graph.getUint16(node*18,true) >>> (4*bot.selectedIndex)) & 15;
+function state(){
+ const masks=[0,0];
+ colors.forEach((c,i)=>{if(c>=0)masks[c]|=1<<i});
+ return [heads[turn],heads[1-turn],masks[turn],masks[1-turn]];
 }
-function legalMoves(){
- const moves={};
- if(node<0)return moves;
- const n=game.result.n;
- [-n,1,n,-1].forEach((delta,d)=>{
-   const edge=graph.getInt32(node*18+2+4*d,true);
-   if(edge)moves[heads[turn]+delta]=edge;
- });
- return moves;
+function legal([p,q,a,b]){
+ if((a|b)===(1<<(n*n))-1)return [];
+ return [p-n,p+1,p+n,p-1].filter(v=>v>=0&&v<n*n&&
+   (Math.abs(v-p)===n||Math.floor(v/n)===Math.floor(p/n))&&!(b&(1<<v)));
+}
+function approach([p,q,a,b]){
+ const queue=[[p,null]],seen=new Set([p]);
+ for(const [u,first] of queue){
+   if(!(a&(1<<u)))return first;
+   for(const v of legal([u,q,a,b])){
+     if(!seen.has(v)){seen.add(v);queue.push([v,first??v])}
+   }
+ }
+ return null;
+}
+function count(mask){return mask.toString(2).split('1').length-1}
+function value([p,q,a,b],v,depth){
+ a|=1<<v;
+ if(depth===1||(a|b)===(1<<(n*n))-1)return count(a)-count(b);
+ let next=[q,v,b,a],sign=-1;
+ if(!legal(next).length){next=[v,q,a,b];sign=1}
+ return sign*Math.max(...legal(next).map(w=>value(next,w,depth-1)));
+}
+function predict([p,q,a,b]){
+ let x=[1<<p,1<<q,a,b].flatMap(mask=>colors.map((_,i)=>(mask>>i)&1));
+ const weights=game.weights;
+ for(let k=0;k<weights.length;k+=2){
+   x=weights[k].map((row,i)=>{
+     const y=row.reduce((sum,w,j)=>sum+w*x[j],weights[k+1][i]);
+     return k===weights.length-2?y:Math.max(0,y);
+   });
+ }
+ return x;
+}
+function action(){
+ const s=state(),moves=legal(s);
+ if(!moves.length)return null;
+ if(stale>=2*n){
+   const v=approach(s);
+   if(v!==null)return v;
+ }
+ if(bot.selectedIndex===0)return game.table[s.join(',')]??moves[0];
+ const scores=bot.selectedIndex===1?predict(s):null;
+ if(scores)moves.sort((a,b)=>a-b);
+ const values=moves.map(v=>scores?scores[v]:value(s,v,5));
+ return moves[values.indexOf(Math.max(...values))];
 }
 
 function reset(index){
@@ -27,15 +65,13 @@ function reset(index){
    results.innerHTML='<h2>Un chemin appris</h2><p>L’agent a effectué 600 épisodes de Q-learning. Les cases grises sont des obstacles. Chaque pas coûte un point, atteindre le gâteau rapporte dix points.</p><p>Le départ et le gâteau sont séparés de quatre lignes et quatre colonnes. Il faut donc au moins huit déplacements.</p>';
    return cake();
  }
- game=data.games[mode];node=0;turn=0;heads=[...game.start];
- remaining=game.limit;
- if(!game.view)game.view=new DataView(Uint8Array.from(atob(game.graph),c=>c.charCodeAt(0)).buffer);
- graph=game.view;
+ game=data.games[mode];turn=0;heads=[...game.start];
+ stale=0;n=game.result.n;
  const r=game.result;
  colors=Array(r.n*r.n).fill(-1);heads.forEach((v,i)=>colors[v]=i);
- results.innerHTML='<h2>À toi de jouer</h2><p>Tu es en bleu. Prends une case libre (+) ou repasse sur une case bleue (↩) sans marquer de point. Seules les cases adverses sont interdites. Même règle pour le rouge.</p><p>Le plus grand territoire gagne dès que la grille est pleine ou après '+game.limit+' déplacements au total.</p><h2>Décisions optimales</h2>'+
- ['Q','DQN'].map(k=>'<div class="row"><b>'+k+'</b>'+r[k].correct+' / '+r.choices+'</div><progress value="'+r[k].correct+'" max="'+r.choices+'"></progress>').join('')+
- '<p>Comparaison avec minimax sur les positions à plusieurs choix parmi '+r.states+' états jouables. Une expérience de '+data.episodes+' parties par agent, graine '+data.seed+'.</p><small>Écart final si les deux jouent parfaitement : '+(r.score===0?'égalité.':Math.abs(r.score)+' pour le '+(r.score>0?'premier':'second')+' joueur.')+'</small>';
+ results.innerHTML='<h2>À toi de jouer</h2><p>Tu es en bleu. Prends une case libre (+) ou repasse sur une case bleue (↩) sans marquer de point. Seules les cases adverses sont interdites. Même règle pour le rouge.</p><p>La partie se termine uniquement quand toutes les cases sont coloriées. Le plus grand territoire gagne.</p><h2>Accord avec minimax</h2>'+
+ ['Q','DQN'].map(k=>'<div class="row"><b>'+k+'</b>'+r[k]+' / '+r.choices+'</div><progress value="'+r[k]+'" max="'+r.choices+'"></progress>').join('')+
+ '<p>Minimax anticipe cinq coups. Les positions proviennent de 100 parties aléatoires. Chaque agent a joué '+data.episodes+' parties d’entraînement.</p>';
  draw();
 }
 function grid(n,cell){
@@ -57,23 +93,24 @@ function cake(){
  if(step<path.length-1)timer=setTimeout(()=>{step++;cake()},420);
 }
 function move(v){
- const edge=legalMoves()[v];
- if(!edge)return;
- remaining--;
- colors[v]=turn;heads[turn]=Number(v);node=Math.abs(edge)-2;
- if(edge<0)turn=1-turn;
+ if(!legal(state()).includes(v))return;
+ stale=colors[v]===-1?0:stale+1;
+ colors[v]=turn;heads[turn]=v;turn=1-turn;
+ if(!legal(state()).length)turn=1-turn;
  draw();
 }
 function draw(){
- const moves=legalMoves();
+ clearTimeout(timer);
+ const moves=legal(state());
  grid(game.result.n,(b,i)=>{
    if(colors[i]>=0)b.className=colors[i]?'red':'blue';
    if(heads.includes(i))b.textContent=i===heads[0]?'A':'B';
-   if(!turn&&Object.hasOwn(moves,i)){b.textContent=colors[i]===turn?'↩':'+';b.disabled=false;b.onclick=()=>move(i)}
+   if(!turn&&moves.includes(i)){b.textContent=colors[i]===turn?'↩':'+';b.disabled=false;b.onclick=()=>move(i)}
  });
  const [a,b]=[0,1].map(k=>colors.filter(c=>c===k).length);
- msg.textContent='Coups restants : '+remaining+' · Bleu '+a+' · Rouge '+b+' — '+(node<0?(a===b?'Égalité':a>b?'Victoire !':'Défaite'):turn?'Tour de l’agent':'Ton tour');
- if(turn&&node>=0)timer=setTimeout(()=>move(action()),350);
+ const free=colors.length-a-b;
+ msg.textContent='Cases libres : '+free+' · Bleu '+a+' · Rouge '+b+' — '+(!free?(a===b?'Égalité':a>b?'Victoire !':'Défaite'):turn?'Tour de l’agent':'Ton tour');
+ if(turn&&free)timer=setTimeout(()=>move(action()),350);
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>reset(+b.dataset.game));
 document.querySelector('#restart').onclick=bot.onchange=()=>reset(mode);

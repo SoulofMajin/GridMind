@@ -1,7 +1,7 @@
 """Small deterministic games. Positions are row-major cell indices."""
 
 import random
-from functools import cache
+from collections import deque
 from collections import defaultdict
 
 
@@ -42,66 +42,71 @@ def cake(seed=7):
 
 
 class Duel:
-    """State: current/opposing positions, current/opposing territory masks, moves left."""
+    """State: current/opposing positions, current/opposing territory masks."""
 
     def __init__(self, n=4, row=None):
         if not 2 <= n <= 4:
-            raise ValueError("Exact benchmark supports 2 to 4")
+            raise ValueError("Benchmark supports 2 to 4")
         self.n = n
         r = (n - 1) // 2 if row is None else row
         if not 0 <= r < n:
             raise ValueError("Invalid starting row")
         p = r * n
-        self.start = (p, p + n - 1, 1 << p, 1 << (p + n - 1), n * n)
+        self.start = (p, p + n - 1, 1 << p, 1 << (p + n - 1))
         self.cells = range(n * n)
 
     def legal(self, s):
-        p, _, a, b, left = s
-        if left <= 0 or (a | b).bit_count() == self.n**2:
+        p, _, a, b = s
+        if (a | b).bit_count() == self.n**2:
             return []
         return [v for v in adjacent(self.n, p) if not b & (1 << v)]
 
     def step(self, s, v):
         if v not in self.legal(s):
             raise ValueError("Illegal move")
-        _, q, a, b, left = s
+        _, q, a, b = s
         a |= 1 << v
-        other = (q, v, b, a, left - 1)
+        if (a | b).bit_count() == self.n**2:
+            return None, 0, a.bit_count() - b.bit_count()
+        other = (q, v, b, a)
         if self.legal(other):
             return other, -1, 0
-        again = (v, q, a, b, left - 1)
-        if self.legal(again):
-            return again, 1, 0
-        return None, 0, a.bit_count() - b.bit_count()
+        return (v, q, a, b), 1, 0
 
-    @cache
-    def values(self, s):
+    def approach(self, s):
+        """First step on a shortest path to reachable free land, if any."""
+        p, _, a, b = s
+        queue = deque([(p, None)])
+        seen = {p}
+        while queue:
+            pos, first = queue.popleft()
+            if not (a >> pos) & 1:
+                return first
+            for v in adjacent(self.n, pos):
+                if v not in seen and not (b >> v) & 1:
+                    seen.add(v)
+                    queue.append((v, v if first is None else first))
+        return None
+
+    def values(self, s, depth=5):
+        """Finite lookahead only. Depth never ends a game."""
         out = {}
         for v in self.legal(s):
-            child, sign, reward = self.step(s, v)
-            out[v] = (
-                reward + sign * max(self.values(child).values()) if child else reward
-            )
+            child, sign, r = self.step(s, v)
+            if child:
+                r = sign * (
+                    max(self.values(child, depth - 1).values())
+                    if depth > 1
+                    else child[2].bit_count() - child[3].bit_count()
+                )
+            out[v] = r
         return out
 
-    @cache
-    def states(self):
-        seen = {}
-        queue = [self.start]
-        for s in queue:
-            if s in seen:
-                continue
-            seen[s] = len(seen)
-            queue.extend(child for v in self.legal(s) if (child := self.step(s, v)[0]))
-        return seen
-
     def features(self, s):
-        p, q, a, b, left = s
-        return (
-            [left / self.n**2]
-            + [float(i == v) for v in (p, q) for i in self.cells]
-            + [float(mask >> i & 1) for mask in (a, b) for i in self.cells]
-        )
+        p, q, a, b = s
+        return [float(i == v) for v in (p, q) for i in self.cells] + [
+            float(mask >> i & 1) for mask in (a, b) for i in self.cells
+        ]
 
 
 def learn(game, episodes, seed, agent=None):
@@ -110,29 +115,36 @@ def learn(game, episodes, seed, agent=None):
     visited = set()
     for episode in range(episodes):
         s = game.start
+        stale = 0
         while s:
             visited.add(s)
             legal = game.legal(s)
-            if rng.random() < max(0.1, 1 - episode / (episodes * 0.85)):
+            progress = game.approach(s) if stale >= game.n * 2 else None
+            if progress is not None:
+                v = progress
+            elif rng.random() < max(0.1, 1 - episode / (episodes * 0.85)):
                 v = rng.choice(legal)
             elif agent:
                 v = agent.pick(s)
             else:
                 v = max(legal, key=lambda a: table[s, a])
+            stale = stale + 1 if s[2] >> v & 1 else 0
             child, sign, reward = game.step(s, v)
             if agent:
                 agent.update(s, v, child, sign, reward)
             else:
                 target = (
-                    reward + sign * max(table[child, a] for a in game.legal(child))
+                    reward
+                    + 0.98 * sign * max(table[child, a] for a in game.legal(child))
                     if child
                     else reward
                 )
                 table[s, v] += 0.35 * (target - table[s, v])
             s = child
     if agent:
-        return agent.export(), len(visited)
-    return {
-        s: max(game.legal(s), key=lambda a: table.get((s, a), 0.0))
-        for s in game.states()
-    }, len(visited)
+        return agent.pick, len(visited)
+
+    def pick(s):
+        return max(game.legal(s), key=lambda a: table.get((s, a), 0.0))
+
+    return pick, visited
