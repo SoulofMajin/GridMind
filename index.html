@@ -1,5 +1,5 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GridMind · Simon Thomas</title>
+<title>GridMind — Simon Thomas</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;padding:24px;max-width:980px;background:#101b28;color:#f1f7ff;font:16px/1.5 system-ui}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #395060;padding-bottom:18px}small,a{color:#8ae8cf}h1{font-size:clamp(34px,6vw,58px);letter-spacing:-.05em;line-height:1;margin:24px 0 12px}p{color:#b6cadd}main{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin:26px 0}button,select{font:inherit;cursor:pointer;background:#24374b;border:1px solid #4f657c;border-radius:8px;color:white;padding:8px 12px}button:hover,button[aria-pressed=true]{background:#acecda;color:#12262a}#board{display:grid;gap:7px;aspect-ratio:1;margin:16px 0}#board button{padding:0;font-size:clamp(16px,5vw,30px);font-weight:bold;min-width:0}#board button:disabled{background:#203042;border:0;cursor:auto;color:#fff}#board button.blue{background:#2469bd}#board button.red{background:#be493c}#board button.wall{background:#52687a}#board button:enabled{border:2px solid #83f0d4;color:#83f0d4}#board button:hover:enabled{background:#146451}article{background:#19293b;padding:22px;border-radius:14px;align-self:start}progress{width:100%;accent-color:#7be3ca}nav{justify-content:start}h2{font-size:21px;margin:0 0 12px}#status{min-height:48px} @media(max-width:680px){main{grid-template-columns:1fr;gap:18px}body{padding:16px}}
 #board button.blue:enabled{background:#2469bd;color:white;border:3px dashed white}#board button.blue:enabled:hover{background:#19487c}</style>
@@ -9,5 +9,5 @@
 <nav><button data-game="0">Duel 3 × 3</button><button data-game="1">Duel 4 × 4</button><button data-game="2">Trouve le gâteau</button></nav>
 <main><section><div class="row"><label id="opponent">Adversaire <select><option>Q-learning</option><option selected>DQN</option><option>Minimax (5 coups)</option></select></label><button id="restart">Rejouer</button></div>
 <div id="board"></div><strong id="status" aria-live="polite"></strong></section><article id="results"></article></main>
-<footer><small>Expérience locale · Python / PyTorch · Aucune donnée envoyée</small></footer>
-<script src="policies.js?v=3"></script><script src="play.js?v=3"></script></html>
+<footer><small>Expérience locale — Python / PyTorch — Aucune donnée envoyée</small></footer>
+<script src="policies.js?v=3"></script><script src="play.js?v=4"></script></html>

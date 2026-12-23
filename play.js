@@ -89,7 +89,7 @@ function cake(){
    if(path.slice(0,step+1).includes(i))b.className='blue';
    b.textContent=i===24?'🍰':i===path[step]?'●':'';
  });
- msg.textContent='Pas '+step+(path[step]===24?' · Gâteau atteint !':'');
+ msg.textContent='Pas '+step+(path[step]===24?' — Gâteau atteint !':'');
  if(step<path.length-1)timer=setTimeout(()=>{step++;cake()},420);
 }
 function move(v){
@@ -109,7 +109,7 @@ function draw(){
  });
  const [a,b]=[0,1].map(k=>colors.filter(c=>c===k).length);
  const free=colors.length-a-b;
- msg.textContent='Cases libres : '+free+' · Bleu '+a+' · Rouge '+b+' — '+(!free?(a===b?'Égalité':a>b?'Victoire !':'Défaite'):turn?'Tour de l’agent':'Ton tour');
+ msg.textContent='Cases libres : '+free+' — Bleu '+a+' — Rouge '+b+' — '+(!free?(a===b?'Égalité':a>b?'Victoire !':'Défaite'):turn?'Tour de l’agent':'Ton tour');
  if(turn&&free)timer=setTimeout(()=>move(action()),350);
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>reset(+b.dataset.game));

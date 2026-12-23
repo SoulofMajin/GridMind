@@ -2,7 +2,7 @@
 
 **Can an agent match a five-ply search from self-play?** This reconstruction of Simon Thomas’s preparatory-school project starts with a shortest-path task, then compares tabular Q-learning and a PyTorch DQN against five-ply minimax on territory games.
 
-[Play the browser demo](https://soulofmajin.github.io/portfolio/gridmind/) · [French experiment notes](EXPERIENCE.md)
+[Play the browser demo](https://soulofmajin.github.io/portfolio/gridmind/) — [French experiment notes](EXPERIENCE.md)
 
 ![GridMind interactive benchmark](demo.png)
 
