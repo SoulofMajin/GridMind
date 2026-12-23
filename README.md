@@ -26,16 +26,22 @@ On Windows use .venv/Scripts/Activate.ps1. The tests on the bundled policies onl
 
 | Board | Reachable playable states | States with choices | Q optimal | DQN optimal | Perfect first-player margin |
 |---|---:|---:|---:|---:|---:|
-| 3 × 3 | 42 | 16 | 16/16 | 16/16 | +2 |
-| 4 × 4 | 1,436 | 409 | 256/409 | 380/409 | 0 |
+| 3 × 3 | 930 | 780 | 574/780 | 777/780 | +2 |
+| 4 × 4 | 296,717 | 279,674 | 149,385/279,674 | 249,491/279,674 | 0 |
 
-Each state with at least two moves gets equal weight. Any best move counts, including ties. These are decision counts, not win rates. The evaluation includes training states. On 4 × 4 the table visited 1,143 states and the DQN visited 1,136. Unseen table entries default to zero with deterministic tie breaking. One seed cannot establish convergence or general superiority. Repeat with multiple seeds before drawing broader conclusions.
+Each state with at least two moves gets equal weight. Any best move counts, including ties. These are decision counts, not win rates. The evaluation includes training states. On 4 × 4 the table visited 7,112 states and the DQN visited 10,742. Unseen table entries default to zero with deterministic tie breaking. One seed cannot establish convergence or general superiority. Repeat with multiple seeds before drawing broader conclusions.
 
 ## Design
 
 - gridmind.py defines the games, the tabular baseline and a cached minimax oracle. The cake agent learns a shortest eight-step path in 600 episodes.
-- experiment.py trains a shared network from both players’ perspectives. Four binary planes encode positions and territory. A 64–64 ReLU MLP outputs one value per cell. Illegal actions are masked. Training uses replay, a frozen target network and smooth L1 loss. Minimax labels are reserved for evaluation.
+- experiment.py trains a shared network from both players’ perspectives. Four binary planes encode positions and territory. A scalar encodes the fraction of moves left. A 64–64 ReLU MLP outputs one value per cell. Illegal actions are masked. Training uses replay, a frozen target network and smooth L1 loss. Minimax labels are reserved for evaluation.
 - play.js replays the tabular, DQN and exact policies. The browser only needs move indices and legal transitions.
 - test_gridmind.py checks the path, exact starting scores, legality, transitions and evaluation counts.
 
-The original source was unavailable. The rules below are reconstruction assumptions, not a claim about the original game. Players alternate orthogonal steps onto empty cells only. A blocked player passes. When neither side can move, the score is the difference in occupied cells. The signed target for nonterminal moves is minus the next maximum if the opponent plays next, plus that maximum if the same player moves again. Terminal rewards use the acting player’s perspective. With no revisits the horizon is finite and the discount is one.
+## Rules
+
+Both players can step onto an orthogonally adjacent empty cell or revisit their own territory. Only an opponent’s territory is forbidden. Entering an empty cell adds one point. Revisiting preserves the score. A player with no legal action passes.
+
+To bound cycles, this reconstruction ends when the board fills, neither player can move, or the two players have made a combined n² moves (9 or 16). The move budget is an added convention. Every move uses one unit, including revisits. Identical boards with different remaining budgets are distinct states.
+
+Terminal rewards are the final territory difference from the acting player’s perspective. The target for a nonterminal move is the negative of the next maximum when control changes, or the positive maximum when the same player moves again. The discount is one.

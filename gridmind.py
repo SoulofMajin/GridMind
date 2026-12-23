@@ -42,7 +42,7 @@ def cake(seed=7):
 
 
 class Duel:
-    """State: current/opposing positions, current/opposing territory masks."""
+    """State: current/opposing positions, current/opposing territory masks, moves left."""
 
     def __init__(self, n=4, row=None):
         if not 2 <= n <= 4:
@@ -52,22 +52,24 @@ class Duel:
         if not 0 <= r < n:
             raise ValueError("Invalid starting row")
         p = r * n
-        self.start = (p, p + n - 1, 1 << p, 1 << (p + n - 1))
+        self.start = (p, p + n - 1, 1 << p, 1 << (p + n - 1), n * n)
         self.cells = range(n * n)
 
     def legal(self, s):
-        p, _, a, b = s
-        return [v for v in adjacent(self.n, p) if not (a | b) & (1 << v)]
+        p, _, a, b, left = s
+        if left <= 0 or (a | b).bit_count() == self.n**2:
+            return []
+        return [v for v in adjacent(self.n, p) if not b & (1 << v)]
 
     def step(self, s, v):
         if v not in self.legal(s):
             raise ValueError("Illegal move")
-        _, q, a, b = s
+        _, q, a, b, left = s
         a |= 1 << v
-        other = (q, v, b, a)
+        other = (q, v, b, a, left - 1)
         if self.legal(other):
             return other, -1, 0
-        again = (v, q, a, b)
+        again = (v, q, a, b, left - 1)
         if self.legal(again):
             return again, 1, 0
         return None, 0, a.bit_count() - b.bit_count()
@@ -82,6 +84,7 @@ class Duel:
             )
         return out
 
+    @cache
     def states(self):
         seen = {}
         queue = [self.start]
@@ -89,16 +92,16 @@ class Duel:
             if s in seen:
                 continue
             seen[s] = len(seen)
-            queue.extend(
-                self.step(s, v)[0] for v in self.legal(s) if self.step(s, v)[0]
-            )
+            queue.extend(child for v in self.legal(s) if (child := self.step(s, v)[0]))
         return seen
 
     def features(self, s):
-        p, q, a, b = s
-        return [float(i == v) for v in (p, q) for i in self.cells] + [
-            float(mask >> i & 1) for mask in (a, b) for i in self.cells
-        ]
+        p, q, a, b, left = s
+        return (
+            [left / self.n**2]
+            + [float(i == v) for v in (p, q) for i in self.cells]
+            + [float(mask >> i & 1) for mask in (a, b) for i in self.cells]
+        )
 
 
 def learn(game, episodes, seed, agent=None):
@@ -127,8 +130,9 @@ def learn(game, episodes, seed, agent=None):
                 )
                 table[s, v] += 0.35 * (target - table[s, v])
             s = child
-    policy = {
-        s: agent.pick(s) if agent else max(game.legal(s), key=lambda a: table[s, a])
+    if agent:
+        return agent.export(), len(visited)
+    return {
+        s: max(game.legal(s), key=lambda a: table.get((s, a), 0.0))
         for s in game.states()
-    }
-    return policy, len(visited)
+    }, len(visited)
