@@ -36,3 +36,7 @@ There is no turn limit. After 2 × board width consecutive revisits, computer pl
 | 4 × 4 | 3,581 | 2,088 | 3,193 |
 
 Each match means the raw agent chose one of the highest-scoring moves under five-ply minimax, evaluated by territory margin. We sampled distinct positions from 100 random games per size. This single run measures agreement with a limited search. It cannot establish optimality or convergence.
+
+## Licence
+
+La [licence MIT](LICENSE) couvre le code original de Simon Thomas. Les CV, données personnelles, photos, illustrations, présentations et ressources de tiers sont exclus de cette licence.
